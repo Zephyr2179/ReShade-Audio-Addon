@@ -1,0 +1,58 @@
+name: Build ReShade Audio Addon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-x86:
+    runs-on: windows-2022
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Download ReShade 5.4.2 headers
+        uses: actions/checkout@v4
+        with:
+          repository: crosire/reshade
+          ref: v5.4.2
+          path: reshade-src
+
+      - name: Set up 32-bit MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Compile add-on
+        shell: cmd
+        run: >-
+          cl /nologo /std:c++17 /EHsc /O2 /LD /DWIN32_LEAN_AND_MEAN
+          /I "reshade-src\include"
+          "src\ReShadeAudioAddon.cpp"
+          /link winmm.lib /OUT:ReShadeAudioAddon.dll
+
+      - name: Prepare install package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package\Shaders | Out-Null
+          Copy-Item ReShadeAudioAddon.dll package\ReShadeAudioAddon.addon
+          Copy-Item audio.wav package\audio.wav
+          Copy-Item Shaders\AudioTrigger.fx package\Shaders\AudioTrigger.fx
+          @'
+          УСТАНОВКА ReShade Audio Addon
+
+          1. Скопируйте ReShadeAudioAddon.addon и audio.wav в папку игры рядом с ReShade DLL (например, dxgi.dll).
+          2. Скопируйте Shaders\AudioTrigger.fx в папку шейдеров ReShade.
+          3. Запустите игру, откройте ReShade клавишей Home.
+          4. Найдите Audio trigger (WAV loop) и включите его.
+          5. Чтобы остановить звук, выключите этот эффект или все эффекты ReShade.
+
+          Требуется ReShade с поддержкой add-on. Этот пакет собран для 32-битного ReShade.
+          '@ | Set-Content package\ИНСТРУКЦИЯ.txt -Encoding UTF8
+
+      - name: Upload ready package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReShade-Audio-Addon-x86
+          path: package\
